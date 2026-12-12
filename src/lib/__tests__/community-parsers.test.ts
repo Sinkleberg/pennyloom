@@ -35,6 +35,11 @@ const COMMUNITY_PARSERS: Record<string, Expected> = {
     rows: 6,
     first: { postedAt: "2026-01-04", amountCents: -320, description: "ΑΓΟΡΑ ΚΑΡΤΑΣ ΦΟΥΡΝΟΣ ΓΕΙΤΟΝΙΑΣ" },
   },
+  "n26-csv.json": {
+    fixture: "parsers/n26-csv.csv",
+    rows: 7,
+    first: { postedAt: "2026-02-05", amountCents: -2340, description: "North Loop, Fictional Goods Example order 01" },
+  },
 };
 
 const root = process.cwd();
@@ -60,5 +65,20 @@ describe("community parsers", () => {
     expect({ postedAt: first.postedAt, amountCents: first.amountCents, description: first.description }).toEqual(
       expected.first,
     );
+  });
+
+  it("preserves N26 refund and fee signs and uses posted euros for purchases abroad", async () => {
+    const name = "n26-csv.json";
+    const { fixture } = COMMUNITY_PARSERS[name];
+    const file = readParserFile(readFileSync(join(root, "parsers", name), "utf8"));
+    const { csv } = await fileToCsv(readFileSync(join(root, "fixtures", fixture)), fixture, {});
+    const { transactions } = applyParserSpec(csv, file.spec);
+
+    expect(transactions.map(({ amountCents }) => amountCents)).toEqual([-2340, 123456, 675, -105, -1840, 500, -205]);
+    expect(transactions[0]).toMatchObject({ valueDate: "2026-02-04", counterparty: "North Loop, Fictional Goods" });
+    expect(transactions[2]).toMatchObject({ valueDate: null, description: "North Loop, Fictional Goods Refund for order 01" });
+    expect(transactions[4].currency).toBe("EUR");
+    expect(transactions[5].description).toBe("Reference only transfer");
+    expect(transactions[6].description).toBe("Sample Transit");
   });
 });
